@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Upload, Ruler, Weight, User, CheckCircle } from 'lucide-react';
+import { Upload, Ruler, Weight, User, Loader2, RefreshCcw } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import './App.css';
 
 interface UserInfo {
@@ -14,7 +15,8 @@ const App: React.FC = () => {
     weight: '',
     image: null,
   });
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [report, setReport] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -36,14 +38,33 @@ const App: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (userInfo.height && userInfo.weight && userInfo.image) {
-      setIsSubmitted(true);
-      // Simulate API call
-      setTimeout(() => {
-        console.log('Submitted Data:', userInfo);
-      }, 500);
+      setIsLoading(true);
+      setReport(null);
+
+      try {
+        const response = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(userInfo),
+        });
+
+        if (!response.ok) {
+          throw new Error('Analysis failed');
+        }
+
+        const data = await response.json();
+        setReport(data.report);
+      } catch (error) {
+        console.error('Error:', error);
+        alert('스타일 분석 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+      } finally {
+        setIsLoading(false);
+      }
     } else {
       alert('모든 정보를 입력하고 사진을 업로드해주세요.');
     }
@@ -53,16 +74,24 @@ const App: React.FC = () => {
     fileInputRef.current?.click();
   };
 
-  if (isSubmitted) {
+  const handleReset = () => {
+    setReport(null);
+    setUserInfo({ height: '', weight: '', image: null });
+  };
+
+  if (report) {
     return (
       <div className="app-container">
-        <div className="card success-card">
-          <CheckCircle className="success-icon" size={64} />
-          <h2>분석 준비 완료!</h2>
-          <p>퍼스널 스타일리스트가 당신의 정보를 분석 중입니다.</p>
-          <button className="btn-primary" onClick={() => setIsSubmitted(false)}>
-            다시 입력하기
-          </button>
+        <div className="card report-card">
+          <div className="report-header">
+            <h2>✨ 퍼스널 스타일링 리포트</h2>
+            <button className="btn-secondary" onClick={handleReset}>
+              <RefreshCcw size={16} /> 다시 하기
+            </button>
+          </div>
+          <div className="report-content">
+            <ReactMarkdown>{report}</ReactMarkdown>
+          </div>
         </div>
       </div>
     );
@@ -126,8 +155,16 @@ const App: React.FC = () => {
           </div>
         </div>
 
-        <button type="submit" className="btn-primary">
-          <User size={20} /> 스타일 분석 시작하기
+        <button type="submit" className="btn-primary" disabled={isLoading}>
+          {isLoading ? (
+            <>
+              <Loader2 className="animate-spin" size={20} /> 분석 중...
+            </>
+          ) : (
+            <>
+              <User size={20} /> 스타일 분석 시작하기
+            </>
+          )}
         </button>
       </form>
     </div>
